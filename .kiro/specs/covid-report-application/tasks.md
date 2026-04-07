@@ -1,0 +1,325 @@
+# Implementation Plan: COVID-19 Report Application (Phase 1)
+
+## Overview
+
+Incremental implementation of the full-stack COVID-19 reporting system using Node.js/Express + Prisma/SQLite backend and React 18/Vite/MUI frontend. Each task builds on the previous, ending with all components wired together. Tech stack: React 18, Vite, MUI v5, AG-Grid Community, Recharts, Redux Toolkit, Axios, xlsx, jsPDF — backend: Node.js 18, Express 4, Prisma 5, SQLite 3, Joi, Winston.
+
+## Tasks
+
+- [x] 1. Project scaffolding and monorepo setup
+  - [x] 1.1 Create monorepo directory structure with `/backend` and `/frontend` folders
+    - Create `backend/package.json` with dependencies: express, prisma, @prisma/client, joi, winston, cors, dotenv, xlsx, jspdf, html2canvas
+    - Create `frontend/package.json` with dependencies: react, react-dom, react-router-dom, @mui/material, @emotion/react, @emotion/styled, @mui/icons-material, ag-grid-community, ag-grid-react, recharts, @reduxjs/toolkit, react-redux, axios, xlsx, jspdf, html2canvas
+    - Create `backend/.env` with `DATABASE_URL`, `PORT`, `LOG_LEVEL`, `FRONTEND_ORIGIN` variables
+    - Create `frontend/.env` with `VITE_API_BASE_URL` variable
+    - _Requirements: 12.3_
+  - [x] 1.2 Configure Vite for the frontend
+    - Create `frontend/vite.config.js` with React plugin and proxy to backend dev server
+    - _Requirements: 13.1_
+  - [x] 1.3 Configure Jest for both backend and frontend
+    - Add `jest.config.js` to `backend/` with `testEnvironment: node` and `transform` for TypeScript/ESM
+    - Add `jest.config.js` to `frontend/` with `testEnvironment: jsdom` and `setupFilesAfterFramework`
+    - Install `jest`, `fast-check`, `@testing-library/react`, `@testing-library/jest-dom` as dev dependencies
+    - _Requirements: (testing infrastructure)_
+
+- [x] 2. Database layer — Prisma schema, migrations, and seed data
+  - [x] 2.1 Write Prisma schema with all four models
+    - Create `backend/src/prisma/schema.prisma` defining `State`, `District`, `CovidData`, `Report`, `AuditLog` models exactly as specified in the design
+    - Include all `@@unique`, `@@index` constraints and computed field columns (`totalSample`, `totalPositive`, `positivityRate`)
+    - _Requirements: 1.3, 2.8, 3.5, 11.2_
+  - [x] 2.2 Run Prisma migration to create the SQLite database
+    - Add `prisma migrate dev` script to `backend/package.json`
+    - Generate Prisma client
+    - _Requirements: 12.1, 12.2_
+  - [x] 2.3 Create seed script for States and Districts
+    - Create `backend/src/prisma/seed.js` that inserts at least 3 States with multiple Districts each
+    - Add `prisma db seed` script to `backend/package.json`
+    - _Requirements: 1.1, 1.2_
+
+- [x] 3. Backend infrastructure — Express server, middleware, and logging
+  - [x] 3.1 Create Express server entry point
+    - Create `backend/server.js` that loads `.env`, initialises Express app, mounts middleware, mounts route modules, and starts listening on `process.env.PORT`
+    - _Requirements: 12.3_
+  - [x] 3.2 Implement middleware stack
+    - Create `backend/src/middleware/cors.js` — configure CORS for `FRONTEND_ORIGIN`
+    - Create `backend/src/middleware/requestLogger.js` — Winston HTTP request logging (method, url, status, duration)
+    - Create `backend/src/middleware/errorHandler.js` — centralised error handler returning standard `{ success, message, code, errors }` envelope
+    - Create `backend/src/middleware/validate.js` — higher-order function `validationMiddleware(schema)` using Joi `.validate()` with `abortEarly: false`; returns 400 on failure
+    - _Requirements: 10.1, 10.4, 10.5_
+  - [x] 3.3 Configure Winston logger
+    - Create `backend/src/utils/logger.js` — Winston instance with console + file transports, log level from `LOG_LEVEL` env var
+    - _Requirements: 11.4, 12.3_
+
+- [x] 4. Master data API — States, Districts, Years
+  - [x] 4.1 Implement DistrictService
+    - Create `backend/src/services/DistrictService.js` with `getStates()` (ordered by name) and `getDistricts(stateId)` (ordered by name, throws 404 if state not found)
+    - _Requirements: 1.1, 1.2, 1.4_
+  - [x] 4.2 Implement MasterController and routes
+    - Create `backend/src/controllers/MasterController.js` calling DistrictService methods
+    - Create `backend/src/routes/master.js` mounting `GET /states`, `GET /districts/:stateId`, `GET /years`
+    - Mount router at `/api/master` in `server.js`
+    - _Requirements: 1.1, 1.2, 1.4_
+  - [ ]* 4.3 Write property test for alphabetical ordering (Property 7)
+    - **Property 7: States and districts are always returned in alphabetical order**
+    - **Validates: Requirements 1.1, 1.2**
+    - Create `backend/src/__tests__/services/masterService.property.test.js`
+    - Use `fc.array(fc.string({ minLength: 1 }))` to generate random name sets, seed DB, assert response order
+  - [ ]* 4.4 Write property test for non-existent stateId → 404 (Property 8)
+    - **Property 8: Non-existent stateId always returns 404**
+    - **Validates: Requirements 1.4**
+    - Use `fc.integer({ min: 999999 })` for IDs guaranteed not to exist; assert HTTP 404
+
+- [x] 5. Core business logic — computeCovidTotals pure function
+  - [x] 5.1 Implement `computeCovidTotals` shared pure function
+    - Create `backend/src/utils/computeCovidTotals.js` (also copied/symlinked to `frontend/src/utils/`)
+    - Implement: `totalSample = govtRtpcrSample + privateRtpcrSample + ratSample`, `totalPositive = govtRtpcrPositive + privateRtpcrPositive + ratPositive`, `positivityRate = totalSample > 0 ? round((totalPositive/totalSample)*100, 2) : 0.00`
+    - Export as a pure function with no side effects
+    - _Requirements: 3.1, 3.2, 3.3, 3.4_
+  - [ ]* 5.2 Write property test for computed totals (Property 1)
+    - **Property 1: Computed totals are always the sum of their components**
+    - **Validates: Requirements 3.1, 3.2**
+    - Create `backend/src/__tests__/unit/computeCovidTotals.property.test.js`
+    - Use `fc.nat()` × 6 arbitraries; assert `totalSample` and `totalPositive` equal component sums
+  - [ ]* 5.3 Write property test for positivity rate formula (Property 2)
+    - **Property 2: Positivity rate formula correctness**
+    - **Validates: Requirements 3.3, 3.4**
+    - In same test file as 5.2; use `fc.nat()` × 6; assert rate formula and zero-sample edge case
+
+- [x] 6. Joi validation schemas and validator property tests
+  - [x] 6.1 Create Joi schemas for CovidData endpoints
+    - Create `backend/src/middleware/schemas/covidDataSchemas.js` with `createCovidDataSchema` and `updateCovidDataSchema`
+    - Enforce: all six count fields non-negative integers, `entryDate` ISO date not in future, `districtId` positive integer
+    - Add cross-field rules: each positive field ≤ its corresponding sample field
+    - _Requirements: 2.3, 2.4, 2.5, 2.6, 2.7, 10.1, 10.4_
+  - [x] 6.2 Create Joi schemas for report and analytics endpoints
+    - Create `backend/src/middleware/schemas/reportSchemas.js` with `generateReportSchema`
+    - _Requirements: 7.8_
+  - [ ]* 6.3 Write property test for positive ≤ sample validation (Property 4)
+    - **Property 4: Positive count cannot exceed sample count**
+    - **Validates: Requirements 2.4, 2.5, 2.6**
+    - Create `backend/src/__tests__/unit/validator.property.test.js`
+    - Generate pairs where positive > sample using `fc.nat()` tuples; assert validation rejects with correct field-specific message
+  - [ ]* 6.4 Write property test for future date rejection (Property 5)
+    - **Property 5: Future dates are always rejected**
+    - **Validates: Requirements 2.7**
+    - In same test file as 6.3; use `fc.date({ min: new Date(Date.now() + 86400000) })`; assert rejection with correct message
+
+- [x] 7. Data CRUD API — DataService, DataController, routes
+  - [x] 7.1 Implement AuditLogger utility
+    - Create `backend/src/utils/AuditLogger.js` with `log(action, entity, entityId, changes, metadata)` as fire-and-forget async function
+    - On failure: write to Winston error log only, do not throw
+    - _Requirements: 11.1, 11.2, 11.3, 11.4_
+  - [x] 7.2 Implement DataService
+    - Create `backend/src/services/DataService.js` with `create(dto)`, `findById(id)`, `update(id, dto)`, `delete(id)`, `list(params)`
+    - `create` and `update` call `computeCovidTotals` before persisting
+    - `create` and `update` and `delete` call `AuditLogger.log(...)` asynchronously after successful DB write
+    - `list` supports pagination (`page`, `pageSize`), filtering (`stateId`, `districtId`, `startDate`, `endDate`, `search`), and sorting
+    - Map Prisma unique constraint errors to `DUPLICATE_RECORD` (409) and not-found to `NOT_FOUND` (404)
+    - _Requirements: 2.8, 2.9, 2.10, 3.5, 4.2, 4.4, 4.5, 4.6, 4.7, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7_
+  - [x] 7.3 Implement DataController and routes
+    - Create `backend/src/controllers/DataController.js` delegating to DataService
+    - Create `backend/src/routes/data.js` mounting: `POST /create`, `GET /`, `GET /:id`, `PUT /:id`, `DELETE /:id`
+    - Apply `validationMiddleware(createCovidDataSchema)` on POST and `validationMiddleware(updateCovidDataSchema)` on PUT
+    - Mount router at `/api/data` in `server.js`
+    - _Requirements: 2.9, 4.7, 5.3, 5.5, 5.7_
+  - [ ]* 7.4 Write property test for computed fields persisted (Property 3)
+    - **Property 3: Computed fields are persisted and retrievable unchanged**
+    - **Validates: Requirements 3.5, 2.9**
+    - Create `backend/src/__tests__/services/dataService.property.test.js`
+    - Use `fc.record(...)` with valid CovidData shape; create record, fetch by id, assert computed fields match
+  - [ ]* 7.5 Write property test for duplicate district-date rejection (Property 6)
+    - **Property 6: Duplicate district-date records are rejected**
+    - **Validates: Requirements 2.8**
+    - In same test file as 7.4; create a record, attempt duplicate, assert HTTP 409
+  - [ ]* 7.6 Write property test for filtered list results (Property 12)
+    - **Property 12: Filtered list results always satisfy the filter criteria**
+    - **Validates: Requirements 4.4, 4.6, 4.7**
+    - In same test file; generate filter params, assert every returned record satisfies all supplied filters
+  - [ ]* 7.7 Write property test for edit round-trip (Property 13)
+    - **Property 13: Edit round-trip preserves submitted values**
+    - **Validates: Requirements 5.2, 5.3**
+    - In same test file; generate update DTOs, PUT, GET, assert field values and recomputed totals match
+  - [ ]* 7.8 Write property test for deleted records → 404 (Property 14)
+    - **Property 14: Deleted records are no longer retrievable**
+    - **Validates: Requirements 5.5, 5.7**
+    - In same test file; create, delete, GET, assert 404
+  - [ ]* 7.9 Write property test for audit log on every CRUD (Property 11)
+    - **Property 11: Audit log entry exists for every CRUD operation**
+    - **Validates: Requirements 11.1, 11.2, 11.4, 2.10, 5.4, 5.6**
+    - Create `backend/src/__tests__/unit/auditLogger.property.test.js`
+    - Use `fc.record(...)` for CRUD operations; assert AuditLog contains matching entry after each operation
+
+- [x] 8. Checkpoint — backend core complete
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 9. Report generation API — ReportService, ExportService, routes
+  - [x] 9.1 Implement ExportService
+    - Create `backend/src/services/ExportService.js` with `toExcel(rows, headers, fileName)` using `xlsx` library and `toPdf(rows, headers, fileName)` using `jsPDF`
+    - Write output files to `backend/reports/` directory; return file path
+    - _Requirements: 7.7_
+  - [x] 9.2 Implement ReportService
+    - Create `backend/src/services/ReportService.js` with `generate(params)`, `list(stateId?)`, `getFilePath(id)`
+    - `generate`: fetch all districts for state, left-join CovidData for period, apply zero-fill, aggregate weekly/monthly sums, recompute totals via `computeCovidTotals`, delegate to ExportService, persist Report record
+    - Derive `startDate`/`endDate` from `reportDate` + `reportType` (daily = single day, weekly = Mon–Sun, monthly = 1st–last day)
+    - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
+  - [x] 9.3 Implement ReportController and routes
+    - Create `backend/src/controllers/ReportController.js`
+    - Create `backend/src/routes/reports.js` mounting: `POST /generate`, `GET /list`, `GET /download/:id`
+    - Apply `validationMiddleware(generateReportSchema)` on POST
+    - Mount router at `/api/reports` in `server.js`
+    - _Requirements: 7.8, 7.9, 7.10_
+  - [ ]* 9.4 Write property test for zero-fill completeness (Property 9)
+    - **Property 9: Zero-fill ensures all districts appear in every report**
+    - **Validates: Requirements 7.2, 7.3**
+    - Create `backend/src/__tests__/services/reportService.property.test.js`
+    - Use `fc.array(fc.record(...))` for districts; generate report, assert row count equals district count and missing districts have all-zero fields
+  - [ ]* 9.5 Write property test for weekly/monthly aggregation (Property 10)
+    - **Property 10: Weekly and monthly aggregation equals sum of daily values**
+    - **Validates: Requirements 7.4**
+    - In same test file; generate daily records, produce weekly/monthly report, assert aggregated sums match arithmetic sum of daily values
+
+- [x] 10. Analytics API — AnalyticsService, AnalyticsController, routes
+  - [x] 10.1 Implement AnalyticsService
+    - Create `backend/src/services/AnalyticsService.js` with:
+      - `getDashboard(stateId)` — aggregate KPIs (totalSamples, totalPositives, positivityRate, totalDistrictsReporting) for current period
+      - `getTrends(stateId)` — daily aggregated totals for last 7 days
+      - `getDistrictCompare(stateId)` — per-district aggregated totals
+    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.6, 8.7, 8.8_
+  - [x] 10.2 Implement AnalyticsController and routes
+    - Create `backend/src/controllers/AnalyticsController.js`
+    - Create `backend/src/routes/analytics.js` mounting: `GET /dashboard/:stateId`, `GET /trends/:stateId`, `GET /district-compare/:stateId`
+    - Mount router at `/api/analytics` in `server.js`
+    - _Requirements: 8.6, 8.7, 8.8_
+
+- [ ] 11. Integration tests — API routes with test SQLite DB
+  - [ ]* 11.1 Write integration tests for master routes
+    - Create `backend/src/__tests__/integration/masterRoutes.test.js`
+    - Test `GET /api/master/states` returns seeded states in alphabetical order
+    - Test `GET /api/master/districts/:stateId` returns districts for valid state; returns 404 for invalid stateId
+    - _Requirements: 1.1, 1.2, 1.4_
+  - [ ]* 11.2 Write integration tests for data routes
+    - Create `backend/src/__tests__/integration/dataRoutes.test.js`
+    - Test full CRUD cycle: POST → GET → PUT → DELETE → GET (404)
+    - Test 409 on duplicate district+date, 400 on validation failures, 404 on missing id
+    - _Requirements: 2.3–2.10, 5.2–5.7_
+  - [ ]* 11.3 Write integration tests for report routes
+    - Create `backend/src/__tests__/integration/reportRoutes.test.js`
+    - Test `POST /api/reports/generate` with known fixture data; assert Report record persisted and file created
+    - Test `GET /api/reports/list` and `GET /api/reports/download/:id`
+    - _Requirements: 7.1–7.10_
+
+- [x] 12. Checkpoint — backend fully tested
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 13. Frontend foundation — Vite + React, MUI theme, Redux store, Axios client, layout
+  - [x] 13.1 Bootstrap Vite + React app and configure MUI theme
+    - Create `frontend/src/main.jsx` with `ReactDOM.createRoot`, `ThemeProvider`, `CssBaseline`, `Provider` (Redux), `BrowserRouter`
+    - Create `frontend/src/theme/theme.js` — MUI `createTheme` with primary `#10b981`, secondary `#3b82f6`, error `#ef4444`
+    - _Requirements: 13.4_
+  - [x] 13.2 Set up Redux store with slices
+    - Create `frontend/src/store/index.js` with `configureStore`
+    - Create `frontend/src/store/dataSlice.js` — CovidData CRUD state, pagination, filters
+    - Create `frontend/src/store/reportSlice.js` — report generation state, report history
+    - Create `frontend/src/store/uiSlice.js` — sidebar open/close, loading flags, snackbar messages
+    - _Requirements: (state management)_
+  - [x] 13.3 Implement Axios service layer
+    - Create `frontend/src/services/apiClient.js` — Axios instance with `baseURL` from `VITE_API_BASE_URL`, request/response interceptors; response interceptor dispatches errors to `uiSlice`
+    - Create `frontend/src/services/masterService.js` — `getStates()`, `getDistricts(stateId)`, `getYears()`
+    - Create `frontend/src/services/dataService.js` — `createRecord()`, `getRecord(id)`, `updateRecord(id)`, `deleteRecord(id)`, `listRecords(params)`
+    - Create `frontend/src/services/reportService.js` — `generateReport(params)`, `listReports()`, `downloadReport(id)`
+    - Create `frontend/src/services/analyticsService.js` — `getDashboard(stateId)`, `getTrends(stateId)`, `getDistrictCompare(stateId)`
+    - _Requirements: (API communication)_
+  - [x] 13.4 Implement SidebarNav and HeaderBar layout components
+    - Create `frontend/src/components/SidebarNav.jsx` — 280px fixed sidebar on ≥1024px, hamburger drawer on <1024px; links to all five routes
+    - Create `frontend/src/components/HeaderBar.jsx` — page title, breadcrumb, hamburger toggle on mobile
+    - Create `frontend/src/App.jsx` — `Routes` with five route definitions, layout wrapper with SidebarNav + HeaderBar
+    - _Requirements: 13.1, 13.2, 13.3, 13.5_
+
+- [x] 14. Data Entry page — CovidDataForm with real-time calculations
+  - [x] 14.1 Implement StateDistrictSelector component
+    - Create `frontend/src/components/StateDistrictSelector.jsx` — cascading MUI Select dropdowns; District disabled until State selected; fetches districts on state change via `masterService`
+    - _Requirements: 1.1, 1.2, 1.5_
+  - [x] 14.2 Implement CovidDataForm component
+    - Create `frontend/src/components/CovidDataForm.jsx` — controlled MUI form with all nine input fields
+    - Import and call `computeCovidTotals` on every field change; display `totalSample`, `totalPositive`, `positivityRate` as read-only computed fields in real time
+    - Implement client-side validation matching all rules in Requirements 2.3–2.7; show inline `FormHelperText` errors
+    - On submit, dispatch `createRecord` or `updateRecord` thunk; show success snackbar on 201/200
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 3.4_
+  - [x] 14.3 Implement DataEntryPage
+    - Create `frontend/src/pages/DataEntryPage.jsx` — renders `CovidDataForm`; handles edit mode by pre-populating form from route state or URL param
+    - _Requirements: 5.1_
+  - [ ]* 14.4 Write unit tests for CovidDataForm
+    - Create `frontend/src/__tests__/components/CovidDataForm.test.jsx`
+    - Test: all fields render, computed fields update on input change, inline errors appear for each validation rule, submit dispatches correct action
+    - _Requirements: 2.1–2.7, 3.1–3.4_
+  - [ ]* 14.5 Write unit tests for StateDistrictSelector
+    - Create `frontend/src/__tests__/components/StateDistrictSelector.test.jsx`
+    - Test: district dropdown disabled initially, enabled after state selection, correct districts loaded
+    - _Requirements: 1.5_
+
+- [x] 15. Data Management page — AG-Grid with server-side pagination, edit, delete, export
+  - [x] 15.1 Implement DataGrid component
+    - Create `frontend/src/components/DataGrid.jsx` — AG-Grid Community wrapper with server-side row model; 12 columns as per Requirement 4.1; column sort triggers `listRecords` with `sortField`/`sortOrder`; pagination controls
+    - _Requirements: 4.1, 4.2, 4.3, 4.5_
+  - [x] 15.2 Implement filter toolbar and ExportToolbar
+    - Create `frontend/src/components/ExportToolbar.jsx` — "Export to Excel" and "Export to PDF" buttons; on click, call `listRecords` with no pagination limit, then use `xlsx`/`jsPDF` client-side to download file
+    - Add filter controls (State, District dropdowns, date range pickers, search input) above the grid in `DataGridPage`
+    - _Requirements: 4.4, 4.6, 6.1, 6.2, 6.3, 6.4_
+  - [x] 15.3 Implement edit modal and delete confirmation dialog
+    - Reuse `CovidDataForm` inside a MUI `Dialog` for inline editing; pre-populate with selected row data
+    - Add delete confirmation `Dialog` with "Confirm" / "Cancel" actions; on confirm dispatch `deleteRecord` thunk
+    - _Requirements: 5.1, 5.2, 5.3, 5.5_
+  - [x] 15.4 Implement DataGridPage
+    - Create `frontend/src/pages/DataGridPage.jsx` — composes DataGrid, filter toolbar, ExportToolbar, edit modal, delete dialog; dispatches `listRecords` on mount and on filter/sort/page change
+    - _Requirements: 4.1–4.7, 5.1–5.7, 6.1–6.4_
+  - [ ]* 15.5 Write unit tests for DataGrid component
+    - Create `frontend/src/__tests__/components/DataGrid.test.jsx`
+    - Test: correct columns rendered, pagination controls present, sort triggers correct params
+    - _Requirements: 4.1, 4.2, 4.5_
+
+- [x] 16. Reports page — ReportForm, report history, download
+  - [x] 16.1 Implement ReportForm component
+    - Create `frontend/src/components/ReportForm.jsx` — MUI form with State selector, report type radio (daily/weekly/monthly), date picker, format selector (PDF/Excel); on submit dispatch `generateReport` thunk
+    - _Requirements: 7.1, 7.7_
+  - [x] 16.2 Implement ReportsPage
+    - Create `frontend/src/pages/ReportsPage.jsx` — renders `ReportForm` and a list of previously generated reports (from `reportSlice`); each list item has a download button calling `downloadReport(id)`
+    - _Requirements: 7.8, 7.9, 7.10_
+  - [ ]* 16.3 Write unit tests for ReportsPage
+    - Create `frontend/src/__tests__/pages/ReportsPage.test.jsx`
+    - Test: form fields render, submit dispatches generateReport, report list renders with download buttons
+    - _Requirements: 7.8–7.10_
+
+- [x] 17. Analytics/Dashboard page — KPI cards and charts
+  - [x] 17.1 Implement KpiCard component
+    - Create `frontend/src/components/KpiCard.jsx` — MUI Card displaying a single metric label + value
+    - _Requirements: 8.1_
+  - [x] 17.2 Implement chart components
+    - Create `frontend/src/components/TrendChart.jsx` — Recharts `LineChart` for 7-day daily totalSample + totalPositive
+    - Create `frontend/src/components/PieChart.jsx` — Recharts `PieChart` for sample distribution (Govt RTPCR / Private RTPCR / RAT)
+    - Create `frontend/src/components/BarChart.jsx` — Recharts `BarChart` for per-district totalSample + totalPositive comparison
+    - _Requirements: 8.2, 8.3, 8.4_
+  - [x] 17.3 Implement AnalyticsPage (Dashboard)
+    - Create `frontend/src/pages/AnalyticsPage.jsx` — State selector at top; on state change dispatch all three analytics thunks; render four `KpiCard`s, `TrendChart`, `PieChart`, `BarChart`
+    - Create `frontend/src/pages/DashboardPage.jsx` — summary KPI cards + quick-access navigation cards for each module
+    - _Requirements: 8.1–8.8, 13.5_
+
+- [x] 18. Checkpoint — full stack wired together
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 19. Electron packaging (standalone Windows app)
+  - [ ]* 19.1 Add Electron main process
+    - Create `electron/main.js` — spawns Express backend as child process, creates `BrowserWindow` loading `http://localhost:PORT`, handles app lifecycle events
+    - Add `electron`, `electron-builder` as dev dependencies in a root `package.json`
+    - _Requirements: 12.4, 12.5_
+  - [ ]* 19.2 Configure electron-builder for Windows
+    - Add `build` config in root `package.json` for `electron-builder`: target `nsis` (Windows installer), include `backend/` and `frontend/dist/` in resources, set SQLite file path to `app.getPath('userData')`
+    - _Requirements: 12.4, 12.5_
+
+## Notes
+
+- Tasks marked with `*` are optional and can be skipped for a faster MVP
+- Each task references specific requirements for traceability
+- Checkpoints at tasks 8, 12, and 18 ensure incremental validation
+- Property tests validate the 14 universal correctness properties defined in the design
+- Unit and integration tests validate specific scenarios and edge cases
+- The Electron packaging tasks (19) are fully optional; the app runs as Node.js service + browser without them

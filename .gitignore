@@ -1,0 +1,51 @@
+# ── Node ──────────────────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── Environment / secrets ─────────────────────────────────────────────────────
+.env
+backend/.env
+frontend/.env
+# Keep example files
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# ── Database ──────────────────────────────────────────────────────────────────
+backend/sqlite.db
+backend/sqlite.db-journal
+backend/sqlite.db-wal
+backend/sqlite.db-shm
+backend/src/prisma/sqlite.db
+backend/src/prisma/sqlite.db-journal
+backend/src/prisma/sqlite.db-wal
+backend/src/prisma/sqlite.db-shm
+*.db
+*.db-journal
+
+# ── Prisma generated client ───────────────────────────────────────────────────
+backend/node_modules/
+
+# ── Build output ──────────────────────────────────────────────────────────────
+frontend/dist/
+frontend/node_modules/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+backend/logs/*.log
+!backend/logs/.gitkeep
+
+# ── Generated reports ─────────────────────────────────────────────────────────
+backend/reports/
+!backend/reports/.gitkeep
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/settings.json
+*.suo
+*.user
