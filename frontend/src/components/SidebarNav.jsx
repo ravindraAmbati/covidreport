@@ -12,6 +12,7 @@ import AssessmentIcon from '@mui/icons-material/Assessment';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import CoronavirusIcon from '@mui/icons-material/Coronavirus';
 import BatchPredictionIcon from '@mui/icons-material/BatchPrediction';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { setSidebarOpen } from '../store/uiSlice';
 
 const SIDEBAR_WIDTH = 168;
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { label: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
   { label: 'Analytics', icon: <BarChartIcon />, path: '/analytics' },
   { label: 'Batch', icon: <BatchPredictionIcon />, path: '/batch' },
+  { label: 'Import', icon: <UploadFileIcon />, path: '/import' },
 ];
 
 export default function SidebarNav() {

@@ -24,6 +24,7 @@ const reportsRouter  = require('./src/routes/reports');
 const analyticsRouter = require('./src/routes/analytics');
 const exportRouter   = require('./src/routes/export');
 const batchRouter    = require('./src/routes/batch');
+const importRouter   = require('./src/routes/import');
 
 app.use('/api/master',    masterRouter);
 app.use('/api/data',      dataRouter);
@@ -31,6 +32,7 @@ app.use('/api/reports',   reportsRouter);
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/export',    exportRouter);
 app.use('/api/batch',     batchRouter);
+app.use('/api/import',    importRouter);
 
 // Centralised error handler (must be last)
 app.use(errorHandler);

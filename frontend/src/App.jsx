@@ -12,6 +12,7 @@ const DataGridPage   = lazy(() => import('./pages/DataGridPage'));
 const ReportsPage    = lazy(() => import('./pages/ReportsPage'));
 const AnalyticsPage  = lazy(() => import('./pages/AnalyticsPage'));
 const BatchPage      = lazy(() => import('./pages/BatchPage'));
+const ImportPage     = lazy(() => import('./pages/ImportPage'));
 
 const SIDEBAR_WIDTH = 280;
 
@@ -44,6 +45,7 @@ export default function App() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/batch" element={<BatchPage />} />
+              <Route path="/import" element={<ImportPage />} />
             </Routes>
           </Suspense>
         </Box>

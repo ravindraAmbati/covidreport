@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Box, Grid, TextField, FormControl, InputLabel, Select, MenuItem,
-  Typography, CircularProgress, Paper,
+  Typography, CircularProgress, Paper, Button, Pagination,
 } from '@mui/material';
 import { fetchRecords, setFilters, setPage } from '../store/dataSlice';
 import { getStates, getDistricts } from '../services/masterService';
@@ -10,17 +10,33 @@ import HierarchicalDataView from '../components/HierarchicalDataView';
 import ExportToolbar from '../components/ExportToolbar';
 import EditRecordDialog from '../components/EditRecordDialog';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
+
+// Default to current month so initial load is always small
+function currentMonthRange() {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const last  = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const fmt   = (d) => d.toISOString().split('T')[0];
+  return { startDate: fmt(first), endDate: fmt(last) };
+}
+
+const PAGE_SIZE = 500; // records per page in tree view
+
 export default function DataGridPage() {
   const dispatch = useDispatch();
-  const { records, total, loading } = useSelector((s) => s.data);
+  const { records, total, page, totalPages, loading } = useSelector((s) => s.data);
 
-  const [states, setStates] = useState([]);
+  const [states,    setStates]    = useState([]);
   const [districts, setDistricts] = useState([]);
+
+  const defaultRange = currentMonthRange();
   const [localFilters, setLocalFilters] = useState({
-    stateId: '', districtId: '', startDate: '', endDate: '', search: '',
+    stateId: '', districtId: '', search: '',
+    startDate: defaultRange.startDate,
+    endDate:   defaultRange.endDate,
   });
 
-  const [editRecord, setEditRecord] = useState(null);
+  const [editRecord,    setEditRecord]    = useState(null);
   const [deleteRecords, setDeleteRecords] = useState([]);
 
   useEffect(() => { getStates().then(setStates).catch(() => {}); }, []);
@@ -33,12 +49,11 @@ export default function DataGridPage() {
     }
   }, [localFilters.stateId]);
 
-  // Load all records (large page size) so tree view has full data
-  const load = useCallback(() => {
-    dispatch(fetchRecords({ ...localFilters, page: 1, pageSize: 1000 }));
+  const load = useCallback((pg = 1) => {
+    dispatch(fetchRecords({ ...localFilters, page: pg, pageSize: PAGE_SIZE }));
   }, [dispatch, localFilters]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(1); }, [load]);
 
   const handleFilterChange = (field) => (e) => {
     const updated = { ...localFilters, [field]: e.target.value };
@@ -48,9 +63,15 @@ export default function DataGridPage() {
     dispatch(setPage(1));
   };
 
+  const handlePageChange = (_, newPage) => {
+    dispatch(setPage(newPage));
+    load(newPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <Box>
-      {/* Filter toolbar — unchanged layout */}
+      {/* Filter toolbar */}
       <Paper sx={{ p: 2, mb: 2 }}>
         <Grid container spacing={2} alignItems="center">
           <Grid item xs={12} sm={6} md={3}>
@@ -97,11 +118,18 @@ export default function DataGridPage() {
         </Grid>
       </Paper>
 
-      {/* Record count */}
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+      {/* Record count + pagination info */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
         <Typography variant="caption" color="text.secondary">
-          {total} record{total !== 1 ? 's' : ''} found
+          {total.toLocaleString()} record{total !== 1 ? 's' : ''} found
+          {totalPages > 1 && ` · Page ${page} of ${totalPages} (${PAGE_SIZE} per page)`}
         </Typography>
+        {totalPages > 1 && (
+          <Pagination
+            count={totalPages} page={page} color="primary" size="small"
+            onChange={handlePageChange}
+          />
+        )}
       </Box>
 
       {/* Hierarchical tree view */}
@@ -117,10 +145,20 @@ export default function DataGridPage() {
         />
       )}
 
+      {/* Bottom pagination */}
+      {!loading && totalPages > 1 && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
+          <Pagination
+            count={totalPages} page={page} color="primary"
+            onChange={handlePageChange}
+          />
+        </Box>
+      )}
+
       <EditRecordDialog
         open={!!editRecord}
         record={editRecord}
-        onClose={() => { setEditRecord(null); load(); }}
+        onClose={() => { setEditRecord(null); load(page); }}
       />
       <DeleteConfirmDialog
         open={deleteRecords.length > 0}

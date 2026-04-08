@@ -12,6 +12,8 @@
     "dev": "nodemon server.js",
     "migrate": "prisma migrate dev",
     "seed": "node prisma/seed.js",
+    "wipe": "node src/prisma/wipeData.js",
+    "wipe:confirm": "node src/prisma/wipeData.js --confirm",
     "generate": "prisma generate",
     "test": "jest --runInBand",
     "test:run": "jest --runInBand --forceExit"
@@ -24,6 +26,7 @@
     "html2canvas": "^1.4.1",
     "joi": "^17.9.0",
     "jspdf": "^2.5.1",
+    "multer": "^2.1.1",
     "node-cron": "^4.2.1",
     "pdfkit": "^0.18.0",
     "prisma": "^5.0.0",

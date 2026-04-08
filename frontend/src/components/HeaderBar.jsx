@@ -14,6 +14,7 @@ const PAGE_TITLES = {
   '/reports':    { title: 'Reports',           subtitle: 'Generate and download reports' },
   '/analytics':  { title: 'Analytics',         subtitle: 'Charts and district comparisons' },
   '/batch':      { title: 'Batch Management',  subtitle: 'Schedule, monitor and manage batch report jobs' },
+  '/import':     { title: 'Import Data',       subtitle: 'Upload Excel files to bulk import COVID-19 data' },
 };
 
 // Open-Meteo is free, no API key needed
