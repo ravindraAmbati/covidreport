@@ -41,10 +41,20 @@ const PORT = process.env.PORT || 3001;
 
 if (require.main === module) {
   const logger = require('./src/utils/logger');
+  const { initDatabase } = require('./src/utils/dbInit');
   const { initScheduler, runStartupCatchup } = require('./src/scheduler');
 
-  app.listen(PORT, () => {
+  app.listen(PORT, async () => {
     logger.info(`Server listening on port ${PORT}`);
+
+    // Initialise DB — apply pending migrations (works for SQLite + PostgreSQL)
+    try {
+      await initDatabase();
+    } catch (err) {
+      logger.error(`Fatal: DB init failed — ${err.message}`);
+      process.exit(1);
+    }
+
     // Seed batch schedule defaults
     const ScheduleService = require('./src/services/ScheduleService');
     ScheduleService.seedSchedules().catch((e) => logger.error(`Schedule seed error: ${e.message}`));

@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model State {
+  id        Int        @id @default(autoincrement())
+  code      String     @unique
+  name      String
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  districts District[]
+  reports   Report[]
+}
+
+model District {
+  id        Int         @id @default(autoincrement())
+  stateId   Int
+  code      String
+  name      String
+  createdAt DateTime    @default(now())
+  state     State       @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  covidData CovidData[]
+
+  @@unique([stateId, code])
+  @@index([stateId])
+}
+
+model CovidData {
+  id                   Int      @id @default(autoincrement())
+  districtId           Int
+  entryDate            DateTime
+  govtRtpcrSample      Int
+  privateRtpcrSample   Int
+  ratSample            Int
+  totalSample          Int
+  govtRtpcrPositive    Int
+  privateRtpcrPositive Int
+  ratPositive          Int
+  totalPositive        Int
+  positivityRate       Float
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  createdBy            String?
+  district             District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+
+  @@unique([districtId, entryDate])
+  @@index([entryDate])
+  @@index([districtId])
+}
+
+model Report {
+  id             Int      @id @default(autoincrement())
+  stateId        Int
+  reportType     String
+  reportDate     DateTime
+  startDate      DateTime
+  endDate        DateTime
+  totalDistricts Int
+  generatedAt    DateTime @default(now())
+  generatedBy    String?
+  fileName       String
+  fileType       String
+  filePath       String
+  state          State    @relation(fields: [stateId], references: [id], onDelete: Cascade)
+
+  @@index([stateId])
+  @@index([reportDate])
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  action    String
+  entity    String
+  entityId  Int
+  changes   String
+  metadata  String
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@index([createdAt])
+  @@index([entity])
+}
+
+model BatchJob {
+  id          Int      @id @default(autoincrement())
+  jobType     String
+  status      String
+  startDate   DateTime
+  endDate     DateTime
+  stateId     Int
+  reportId    Int?
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+  errorMsg    String?
+  triggeredBy String   @default("scheduler")
+
+  @@index([status])
+  @@index([jobType])
+  @@index([startedAt])
+}
+
+model BatchSchedule {
+  id          Int      @id @default(autoincrement())
+  jobType     String   @unique
+  isActive    Boolean  @default(true)
+  cronExpr    String
+  description String
+  lastRunAt   DateTime?
+  lastStatus  String?
+  nextRunAt   DateTime?
+  updatedAt   DateTime @updatedAt
+}
